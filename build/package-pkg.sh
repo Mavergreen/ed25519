@@ -34,7 +34,7 @@ cp "$ED_ROOT/THIRD-PARTY-NOTICES.txt" "$TREE/share/doc/THIRD-PARTY-NOTICES.txt"
 
 SCR="$OUT/pkg-scripts"; rm -rf "$SCR"
 sh "$SCRIPTS/stage_product.sh" --stage "$STAGE" --product ed25519 --name ed25519 \
-  --version "$VERSION" --scripts-out "$SCR" >&2
+  --version "$VERSION" --scripts-out "$SCR" --slim-host 'bin/*' >&2
 
 mkdir -p "$OUT/component"
 comp="$OUT/component/ed25519-component.pkg"

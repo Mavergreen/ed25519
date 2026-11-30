@@ -36,7 +36,7 @@ permissions:
 # run that evicted it.
 #
 # A push to main HERE CAN PUBLISH (an upstream with no release yet auto-cuts -mavericks.1), and
-# concurrency is resolved when a run is queued -- before the ver job decides whether this one
+# concurrency is resolved when a run is queued -- before version-check decides whether this one
 # releases -- so cancelling the run would cancel the publish job with it.
 concurrency:
   group: >-
@@ -45,58 +45,60 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ver:
+  version-check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       version: ${{ steps.ver.outputs.full }}
-      tag: ${{ steps.ver.outputs.tag }}
       publish: ${{ steps.ver.outputs.release }}
+      mode: ${{ steps.ver.outputs.mode }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # version.sh needs the full tag history
+          fetch-depth: 0   # release-version.sh needs the full tag history
           persist-credentials: false
 
       - name: Install mavericks-shipyard
         uses: Mavergreen/shipyard/.github/actions/install@v1
 
-      - name: Fetch upstream + derive the date-based version and the publish decision
+      - name: Derive the date-based version and the publish decision
         id: ver
         env:
           LOCAL_RELEASE: ${{ inputs.local_release }}
-          RECONCILE: ${{ inputs.reconcile }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          src="$(sh build/fetch-ed25519.sh)"
-          sh build/derive-upstream-version.sh "$src"
-          effective_local_release="$LOCAL_RELEASE"
-          if [ "$RECONCILE" = true ]; then effective_local_release=true; fi
-          mode="$(LOCAL_RELEASE="$effective_local_release" sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          out="$(sh build/version.sh "$mode")"
-          full="$(printf '%s\n' "$out" | sed -n 's/^FULL=//p')"
-          tag="$(printf '%s\n' "$out"  | sed -n 's/^TAG=//p')"
-          rel="$(printf '%s\n' "$out"  | sed -n 's/^RELEASE=//p')"
-          [ -n "$full" ] || { echo "::error::no version derived"; exit 1; }
-          # only main (push or workflow_dispatch) cuts a release; PRs and other branches never publish
+          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
+          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product ed25519 --mode "$mode")"
+          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
+          rel=no
+          # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
           case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/heads/main|workflow_dispatch:refs/heads/main) : ;;
-            *) rel=no ;;
+            push:refs/heads/main)
+              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
+            workflow_dispatch:*)
+              if [ "$mode" = local ] || [ "$minted" = no ]; then
+                rel=yes
+              else
+                # spec: SKILL.md "A release is a declared state, not an event" -- a dispatch that is not a
+                #       repackage publishes only a declared state no release carries yet, as N+1
+                digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+                answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full" --repo "$GITHUB_REPOSITORY")"
+                echo "release-needed: $answer"
+                if [ "$answer" = PUBLISH ]; then
+                  mode=local
+                  full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product ed25519 --mode "$mode")"
+                  rel=yes
+                fi
+              fi ;;
           esac
-          # A reconcile dispatch publishes only while no release carries this declared state; a human's
-          # local_release=true stays ungated, since choosing it is the decision to publish.
-          if [ "$rel" = yes ] && [ "$RECONCILE" = true ]; then
-            digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
-            answer="$(sh "$SHIPYARD_SCRIPTS/release-needed.sh" --digest "$digest" --version "$full")"
-            echo "release-needed: $answer"
-            [ "$answer" = PUBLISH ] || rel=no
-          fi
-          { echo "full=$full"; echo "tag=$tag"; echo "release=$rel"; } >> "$GITHUB_OUTPUT"
-          echo "version=$full tag=$tag release=$rel"
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product ed25519 --version "$full" --sha "$GITHUB_SHA" \
+            --mode "$mode" --publishing "$rel"
+          { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
+          echo "version=$full publish=$rel mode=$mode"
 
   build:
-    needs: ver
+    needs: version-check
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -119,9 +121,9 @@ jobs:
       - name: Record the pre-build tree
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
 
-      - name: Pin the version the ver job resolved, and fetch upstream
+      - name: Pin the version version-check resolved, and fetch upstream
         env:
-          VER: ${{ needs.ver.outputs.version }}
+          VER: ${{ needs.version-check.outputs.version }}
         run: |
           set -eu
           printf '%s\n' "$VER" > VERSION
@@ -129,7 +131,7 @@ jobs:
 
       - name: Build the Linux tools and package the tarball
         env:
-          VER: ${{ needs.ver.outputs.version }}
+          VER: ${{ needs.version-check.outputs.version }}
         run: |
           set -eu
           bin="$(sh build/build-tools-linux.sh)"
@@ -144,7 +146,7 @@ jobs:
 
       - name: Package the .pkg
         env:
-          VER: ${{ needs.ver.outputs.version }}
+          VER: ${{ needs.version-check.outputs.version }}
         run: |
           set -eu
           pkg="$(VERSION="$VER" sh build/package-pkg.sh)"
@@ -161,8 +163,8 @@ jobs:
       # notes file's only consumer. No SHA256SUMS here -- the workflow regenerates it.
       - name: Release notes, with the declared state recorded
         env:
-          VER: ${{ needs.ver.outputs.version }}
-          TAG: ${{ needs.ver.outputs.tag }}
+          VER: ${{ needs.version-check.outputs.version }}
+          TAG: ${{ needs.version-check.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
@@ -173,7 +175,7 @@ jobs:
 
       - name: Artifact conformance
         env:
-          VER: ${{ needs.ver.outputs.version }}
+          VER: ${{ needs.version-check.outputs.version }}
         run: |
           set -eu
           CL="$(sh build/fetch-clang22.sh)"
@@ -197,7 +199,7 @@ jobs:
   # on its branch push, so its pull_request run skips this job and modern-smoke; a fork's PR and a
   # Renovate PR, whose branch push release.yml does not build, run them.
   vm-test:
-    needs: [ver, build]
+    needs: [version-check, build]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref, 'renovate/')
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -213,7 +215,7 @@ jobs:
       - name: Install the pkg on Mac OS X 10.9 and sign and verify with what it installed
         uses: Mavergreen/mavericks-vm@v1
         env:
-          ED25519_VERSION_UNDER_TEST: ${{ needs.ver.outputs.version }}
+          ED25519_VERSION_UNDER_TEST: ${{ needs.version-check.outputs.version }}
         with:
           image-key: ${{ secrets.MAVERICKS_VM_KEY }}
           envs: ED25519_VERSION_UNDER_TEST
@@ -230,7 +232,7 @@ jobs:
 
   # The arm64 slice, installed and run on current macOS: the one job this repo runs on a macOS runner.
   modern-smoke:
-    needs: [ver, build]
+    needs: [version-check, build]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref, 'renovate/')
     runs-on: macos-26
     timeout-minutes: 15
@@ -242,7 +244,7 @@ jobs:
         with: { name: mavericks-ed25519, path: dist }
       - name: Install the pkg, and sign and verify with its arm64 slice
         env:
-          ED25519_VERSION_UNDER_TEST: ${{ needs.ver.outputs.version }}
+          ED25519_VERSION_UNDER_TEST: ${{ needs.version-check.outputs.version }}
         run: |
           set -eu
           [ "$(uname -m)" = arm64 ] && [ "$(arch)" = arm64 ] || { echo "::error::this runner is not running arm64 natively"; exit 1; }
@@ -253,26 +255,28 @@ jobs:
           [ "$rc" -eq 0 ] || { echo "::error::installed-smoke.sh exited $rc (77, a skip, is a failure here)"; exit 1; }
 
   publish:
-    needs: [ver, build, vm-test, modern-smoke]
-    if: needs.ver.outputs.publish == 'yes'
+    needs: [version-check, build, vm-test, modern-smoke]
+    if: needs.version-check.outputs.publish == 'yes'
     permissions:
       contents: write
     uses: Mavergreen/shipyard/.github/workflows/publish-release.yml@v1
     with:
-      version: ${{ needs.ver.outputs.version }}
+      version: ${{ needs.version-check.outputs.version }}
+      product: ed25519
+      release-mode: "${{ needs.version-check.outputs.mode }}"
       artifact: mavericks-ed25519
 
   retry:
-    needs: [ver, publish]
+    needs: [version-check, publish]
     if: always() && needs.publish.result == 'failure'
     permissions: { contents: read, actions: write }
     uses: Mavergreen/shipyard/.github/workflows/retry-release.yml@v1
-    with: { version: "${{ needs.ver.outputs.version }}" }
+    with: { version: "${{ needs.version-check.outputs.version }}" }
 
   required:
     name: required (release)
     if: always()
-    needs: [ver, build, vm-test, modern-smoke, publish, retry]
+    needs: [version-check, build, vm-test, modern-smoke, publish, retry]
     runs-on: ubuntu-latest
     steps:
       - uses: Mavergreen/shipyard/.github/actions/required-gate@v1

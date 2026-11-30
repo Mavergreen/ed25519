@@ -7,7 +7,7 @@
 set -eu
 SELF="$(cd "$(dirname "$0")" && pwd)"
 ED_ROOT="$(cd "$SELF/.." && pwd)"; export ED_ROOT
-src="${1:?derive-upstream-version: pass the fetched src dir}"
+src="${1:-$(sh "$SELF/fetch-ed25519.sh")}"
 d="$(git -C "$src/.." show -s --format=%cd --date=format:%Y%m%d HEAD)"
 case "$d" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) : ;; *) echo "derive-upstream-version: bad date '$d'" >&2; exit 1 ;; esac
 printf '%s\n' "$d" > "$ED_ROOT/UPSTREAM_VERSION"
