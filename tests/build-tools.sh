@@ -13,7 +13,7 @@ grep -qF -- '--target=x86_64-apple-macos10.9 -isysroot "$SDK"' "$R/build/build-t
 : "${MAVERICKS_SCRIPTS:=${SHIPYARD_SCRIPTS:-$R/../mavergreen-shipyard/scripts}}"
 [ -d "$MAVERICKS_SCRIPTS" ] || { echo "shipyard scripts not found at $MAVERICKS_SCRIPTS -- skipping" >&2; exit 77; }
 SHIPYARD_SCRIPTS="$MAVERICKS_SCRIPTS"; export SHIPYARD_SCRIPTS MAVERICKS_SCRIPTS
-[ "$(sh "$MAVERICKS_SCRIPTS/mavericks_mode.sh")" = cross ] || {
+[ "$(sh "$MAVERICKS_SCRIPTS/mavericks_mode.sh")" = modern ] || {
   echo "native 10.9 host: clang22-cross, which builds the arm64 slice, runs on macOS 11 and later -- skipping" >&2
   exit 77
 }

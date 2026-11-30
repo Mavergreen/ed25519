@@ -13,7 +13,7 @@ ED_ROOT="$(cd "$SELF/.." && pwd)"; export ED_ROOT
 STAGE="${1:-$ED_BUILD/stage}"
 SRC="$ED_ROOT/src"
 SCRIPTS="$(msc_scripts)"
-if [ "$(sh "$SCRIPTS/mavericks_mode.sh")" != cross ]; then
+if [ "$(sh "$SCRIPTS/mavericks_mode.sh")" != modern ]; then
   echo "build-tools: the arm64 slice needs clang22-cross, which runs on macOS 11 and later, or Linux;" >&2
   echo "    this native 10.9 host cannot build it. Build it where release.yml does." >&2
   exit 1

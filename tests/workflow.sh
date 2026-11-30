@@ -9,7 +9,7 @@ for needle in \
   'actions/install@v1' \
   'build/fetch-ed25519.sh' \
   'build/derive-upstream-version.sh' \
-  'build/version.sh' \
+  'release-version.sh' \
   'build/build-tools.sh' \
   'build/build-tools-linux.sh' \
   'build/package-pkg.sh' \

@@ -39,6 +39,10 @@ Ubuntu by clang22's Linux archive against the host's glibc, needing no glibc new
 (`tests/linux-tarball.bats`). Everything builds on Linux; the only macOS job installs the pkg and
 runs its arm64 slice.
 
+## Versioning
+
+- port
+
 ## Declared state
 
 - upstream: UPSTREAM_COMMIT
