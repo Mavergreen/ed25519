@@ -56,6 +56,10 @@ it refuses an empty one. This repo has no Sparkle updater and publishes no appca
 body is that file's only consumer; there is no second copy to keep in sync. See `release-notes/`
 for the (optional) per-release prose convention.
 
+## Trust
+
+- trust: none: signing keys; no X.509
+
 ## Conformance deviations
 
 - linux: shipyard signs on Linux runners with ed25519-sign, which serves producing Mavericks artifacts; x86_64 only, a tarball under opt/mavergreen/ed25519/ that shipyard's fetch_product_tar.sh fetches, no .deb
