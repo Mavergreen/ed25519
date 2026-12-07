@@ -233,7 +233,7 @@ jobs:
   # The arm64 slice, installed and run on current macOS: the one job this repo runs on a macOS runner.
   modern-smoke:
     needs: [version-check, build]
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref, 'renovate/')
+    if: needs.version-check.outputs.publish == 'yes'
     runs-on: macos-26
     timeout-minutes: 15
     steps:
