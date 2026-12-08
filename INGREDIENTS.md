@@ -10,7 +10,7 @@ which is a reason to keep its inputs few and legible.
 | Ingredient | Pinned in | Renovate | On a bump |
 |---|---|---|---|
 | orlp/ed25519 source (own upstream) | `UPSTREAM_COMMIT` (a 40-char commit) | ✅ `git-refs` on `orlp/ed25519` | `build/version.sh` cuts `<date>-mavericks.1` |
-| clang22, the compiler and linker of every build (Linux, and both Mach-O slices) | `components/clang22/version` (the release) and `components/clang22/sha256` (its `linux-x86_64` archive, which Linux builds with); on a Mac the installed `/usr/local/mavergreen/clang22-cross` when it is that release, else its `clang22-cross` pkg, verified against the release's `SHA256SUMS` (`build/fetch-clang22.sh`) | ✅ github-releases manager tracks `Mavergreen/clang-22` | `repackage-on-ingredient-bump.yml` cuts `-mavericks.(N+1)`; the Linux build fails at the fetch until `components/clang22/sha256` is the new archive's: `.github/workflows/pins-bot.yml` writes it on the bump's branch with `sh build/pin-clang22.sh fill`; if the bot did not run, `sh build/pin-clang22.sh` on that branch does the same |
+| clang22, the compiler and linker of every build (Linux, and both Mach-O slices) | `components/clang22/version` (the release) and `components/clang22/sha256` (its `linux-x86_64` archive, which Linux builds with); on a Mac the installed `/usr/local/mavergreen/clang22-cross` when it is that release, else its `clang22-cross` pkg, verified against the release's `SHA256SUMS` (`build/fetch-clang22.sh`) | ✅ github-releases manager tracks `Mavergreen/clang-22` | the push that bumps it publishes `-mavericks.(N+1)`; the Linux build fails at the fetch until `components/clang22/sha256` is the new archive's: `.github/workflows/pins-bot.yml` writes it on the bump's branch with `sh build/pin-clang22.sh fill`; if the bot did not run, `sh build/pin-clang22.sh` on that branch does the same |
 | MacOSX10.9 and 11.3 SDKs, stevedore (the packager), packaging helpers | `Mavergreen/shipyard@v1` | ✅ github-actions manager tracks the tag | `@v1` is a *moving* tag: content changes without the pin changing, so nothing auto-repackages |
 
 Not ingredients: the build scripts and `patches/` are this repo's own recipe. A change there is a
@@ -24,9 +24,9 @@ is date-based (`<date>-mavericks.N`) because upstream provides nothing better to
 
 ## Repackage on an ingredient bump
 
-`.github/workflows/repackage-on-ingredient-bump.yml` watches `components/**` and dispatches a
-`-mavericks.(N+1)` when the clang22 pin moves (`own-upstream-paths: UPSTREAM_COMMIT`, whose own bump
-is the `-mavericks.1` path `release.yml` already owns). `shipyard@v1` is a moving tag no path filter
+The push that moves the clang22 pin publishes a `-mavericks.(N+1)` from its own run: shipyard's
+`release-decision.sh` finds no release carrying the new declared state. A bump of `UPSTREAM_COMMIT`
+is a new upstream, published as `-mavericks.1` by the same decision. `shipyard@v1` is a moving tag no path filter
 can observe.
 
 ## What ships

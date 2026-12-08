@@ -15,7 +15,7 @@ for needle in \
   'build/package-pkg.sh' \
   'build/package-tar.sh' \
   'run-repo-tests.sh" --strict-host' \
-  'release-needed.sh' \
+  'release-decision.sh' \
   'check-artifact-conformance.sh' \
   'Mavergreen/mavericks-vm@v1' \
   'tests/installed-smoke.sh' \
@@ -61,7 +61,7 @@ if not retry or "publish" not in needs(retry[0]):
     bad.append("a retry job calls retry-release.yml and needs publish")
 inputs = ((on or {}).get("workflow_dispatch") or {}).get("inputs") or {}
 r = inputs.get("reconcile") or {}
-if (r.get("type"), r.get("default"), r.get("description")) != ("boolean", False, "Set by the nightly reconcile backstop"):
+if (r.get("type"), r.get("default"), r.get("description")) != ("boolean", False, "Set by the nightly reconcile backstop; decided like a push (release-decision.sh)"):
     bad.append("workflow_dispatch declares the reconcile input")
 for b in bad:
     print("release.yml: " + b, file=sys.stderr)
