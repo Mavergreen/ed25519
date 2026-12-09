@@ -1,9 +1,10 @@
 #!/bin/sh
 # platform: host-agnostic
 #   usage: VERSION=V [STAGE=DIR] [OUT=DIR] sh build/package-pkg.sh
-#          Compat-guards each tool's x86_64 and arm64 slices, gives the staged tree its manifest
-#          and install scripts, and wraps it with the 10.9.5 floor, through shipyard's packaging
-#          seams. Every mtime is the commit's time (SOURCE_DATE_EPOCH wins). Prints the .pkg path.
+#          Compat-guards each tool's x86_64 and arm64 slices and archives the staged tree as
+#          OUT/ed25519-V-macos-universal.tar.gz, then derives the pkg from that archive: its manifest and
+#          install scripts, wrapped with the 10.9.5 floor, through shipyard's packaging seams. Every mtime
+#          is the commit's time (SOURCE_DATE_EPOCH wins). Prints the .pkg path; the archive is beside it.
 set -eu
 SELF="$(cd "$(dirname "$0")" && pwd)"
 ED_ROOT="$(cd "$SELF/.." && pwd)"; export ED_ROOT
@@ -32,13 +33,20 @@ MAVERICKS_ALLOW_ARCHS="x86_64 arm64" sh "$SCRIPTS/assert_binary_compatible.sh" $
 mkdir -p "$TREE/share/doc"
 cp "$ED_ROOT/THIRD-PARTY-NOTICES.txt" "$TREE/share/doc/THIRD-PARTY-NOTICES.txt"
 
+# spec: SKILL.md "Standalone archive" -- the archive first, Universal as the tools ship; the pkg is derived from it
+SA="$OUT/ed25519-$VERSION-macos-universal.tar.gz"
+rm -f "$OUT"/ed25519-*-macos-*.tar.gz
+sh "$SCRIPTS/stage_standalone.sh" "$STAGE" ed25519 "$VERSION" universal "$SA" >&2
+PROOT="$OUT/pkgroot"; rm -rf "$PROOT"; mkdir -p "$PROOT"
+sh "$SCRIPTS/stage_pkg_from_archive.sh" --repo "$ED_ROOT" "$SA" "$ED_ROOT/packaging/ed25519.standalone-bundled" "$PROOT" >&2
+
 SCR="$OUT/pkg-scripts"; rm -rf "$SCR"
-sh "$SCRIPTS/stage_product.sh" --stage "$STAGE" --product ed25519 --name ed25519 \
+sh "$SCRIPTS/stage_product.sh" --stage "$PROOT" --product ed25519 --name ed25519 \
   --version "$VERSION" --scripts-out "$SCR" --slim-host 'bin/*' >&2
 
 mkdir -p "$OUT/component"
 comp="$OUT/component/ed25519-component.pkg"
-sh "$SCRIPTS/build_component_pkg.sh" --root "$STAGE" --identifier "$ID" --version "$VERSION" \
+sh "$SCRIPTS/build_component_pkg.sh" --root "$PROOT" --identifier "$ID" --version "$VERSION" \
   --scripts "$SCR" --install-location / --out "$comp" >&2
 
 final="$OUT/ed25519-${VERSION}.pkg"

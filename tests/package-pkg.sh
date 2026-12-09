@@ -34,4 +34,17 @@ done
   || { echo "exactly one ed25519-sign in the payload: sign_and_appcast.sh signs every family release with the first it finds" >&2; exit 1; }
 cmp "$R/THIRD-PARTY-NOTICES.txt" "$T/share/doc/THIRD-PARTY-NOTICES.txt"
 find "$X/full" -path '*/usr/local/bin/*' | grep -q . && { echo "nothing installs into /usr/local/bin" >&2; exit 1; }
+# spec: SKILL.md "Standalone archive" -- the Universal archive beside the pkg, whose tree is the archive's plus the manifest
+SA="$(dirname "$pkg")/ed25519-20190301-mavericks.1-macos-universal.tar.gz"
+[ -f "$SA" ] || { echo "no standalone archive beside the pkg" >&2; exit 1; }
+sh "$MAVERICKS_SCRIPTS/check-standalone-archive.sh" --repo "$R" "$SA" >/dev/null \
+  || { echo "check-standalone-archive refuses $(basename "$SA")" >&2; exit 1; }
+mkdir "$X/sa"; tar -xzf "$SA" -C "$X/sa"
+[ "$(ls -A "$X/sa")" = ed25519-20190301-mavericks.1 ] || { echo "the archive's one top directory is not ed25519-VERSION" >&2; exit 1; }
+( cd "$X/sa/ed25519-20190301-mavericks.1" && find . ! -type d | sort ) > "$X/sa.list"
+( cd "$T" && find . ! -type d ! -name mavergreen.plist | sort ) > "$X/pkg.list"
+cmp -s "$X/sa.list" "$X/pkg.list" || { echo "the pkg's tree is not the archive's plus the manifest" >&2; diff "$X/sa.list" "$X/pkg.list" >&2; exit 1; }
+for t in ed25519-keygen ed25519-sign ed25519-verify; do
+  cmp -s "$X/sa/ed25519-20190301-mavericks.1/bin/$t" "$T/bin/$t" || { echo "the archive's $t is not the pkg's" >&2; exit 1; }
+done
 echo "package-pkg OK"

@@ -133,7 +133,7 @@ jobs:
         run: |
           set -eu
           pkg="$(VERSION="$VER" sh build/package-pkg.sh)"
-          cp "$pkg" "$DIST/"
+          cp "$pkg" "$(dirname "$pkg")/ed25519-$VER-macos-universal.tar.gz" "$DIST/"
 
       - name: Every host-agnostic suite runs, the tools' against the tarball's, and none skips
         run: BIN="$TARBALL_BIN" sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh" --strict-host
@@ -152,7 +152,8 @@ jobs:
         run: |
           set -eu
           sh "$SHIPYARD_SCRIPTS/release-notes.sh" --tag "$TAG" --version "$VER" \
-            --product ed25519 --min-os 10.9.5 --out "$DIST/RELEASE_NOTES.md"
+            --product ed25519 --min-os 10.9.5 --standalone "$DIST/ed25519-$VER-macos-universal.tar.gz" \
+            --out "$DIST/RELEASE_NOTES.md"
           digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
           sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file "$DIST/RELEASE_NOTES.md" --digest "$digest"
 
